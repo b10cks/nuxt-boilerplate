@@ -70,7 +70,7 @@ const isOpen = computed({
   },
 })
 
-const entry = shallowRef<IBContent<B10cksDrawer>>()
+const entry = shallowRef<IBContent>()
 const status = ref<'loading' | 'error' | 'ready'>('loading')
 
 watch(
@@ -86,7 +86,7 @@ watch(
 
     status.value = 'loading'
     try {
-      const result = await dataApi.getContent<B10cksDrawer>(`_drawers/${current}`, {
+      const result = await dataApi.getContent(`_drawers/${current}`, {
         vid: version.value,
       })
       if (isStale) return

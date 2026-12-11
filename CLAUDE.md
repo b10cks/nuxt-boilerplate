@@ -293,10 +293,13 @@ blocks.
   or reserve their height in the server HTML.
 - **Keep the payload small.** Everything `useAsyncData` returns on the server ships in
   `__NUXT_DATA__` on every page.
-  - Redirects are resolved in `server/middleware/redirects.ts` only. Never call `useRedirects` in
-    the app: 710 redirects added 50 KB to each page. A client-side navigation to a redirected path
-    finds no entry, and `app/pages/[...slug].vue` reloads it from the server. Throw page errors
-    through its `fail()`, which keeps that reload and makes the error fatal in the browser.
+  - Redirects are resolved on the server only: `@b10cks/nuxt` keeps the list
+    (`b10cks.redirects` in nuxt.config.ts) and `server/middleware/redirects.ts` adds locales on top
+    through `resolveB10cksRedirect`. Never call `useRedirects` in the app: 710 redirects added
+    50 KB to each page. The catch-all page loads its entry with `forRoute: true`, so a client-side
+    navigation follows the entry's redirect, and a missing entry is loaded from the server. Throw
+    page errors through its `fail()`, which keeps that reload and makes the error fatal in the
+    browser.
   - A block that lists other entries (teasers, related articles) maps them down to the card fields
     in the `transform` option of `useContents`, with `withoutBody` for entries and `toCardImage`
     for card images (`app/utils/b10cksContent.ts`). Without it six cards shipped 95 KB of article

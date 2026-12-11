@@ -29,12 +29,12 @@ export async function createServerB10cksApi(event?: H3Event): Promise<B10cksData
   return api
 }
 
+/** The configured site origin without a trailing slash, if there is one. */
+export function configuredSiteUrl(event?: H3Event): string | undefined {
+  return useRuntimeConfig(event).public.siteUrl.replace(/\/+$/, '') || undefined
+}
+
 /** The absolute origin every URL in a sitemap or robots.txt response must use. */
 export function resolveSiteUrl(event: H3Event): string {
-  const configured = useRuntimeConfig(event).public.siteUrl
-  if (configured) {
-    return configured.replace(/\/+$/, '')
-  }
-
-  return getRequestURL(event).origin
+  return configuredSiteUrl(event) ?? getRequestURL(event).origin
 }

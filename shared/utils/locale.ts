@@ -85,13 +85,13 @@ export function pathLocale(path: string, { codes, defaultLocale }: LocaleSetting
  * resolves to the requested path is no redirect: `/old` to `/de/old` would
  * otherwise loop on `/de/old`.
  */
-export function findRedirect<R extends { target: string }>(
-  redirects: Record<string, R>,
+export async function findRedirect<R extends { target: string }>(
+  lookup: (source: string) => Promise<R | undefined>,
   path: string,
   settings: LocaleSettings
-): R | undefined {
+): Promise<R | undefined> {
   const stored = splitLocale(path, settings.codes).path
-  const redirect = redirects[path] ?? redirects[stored]
+  const redirect = (await lookup(path)) ?? (stored === path ? undefined : await lookup(stored))
   const locale = pathLocale(path, settings)
   if (!redirect || !locale) {
     return redirect

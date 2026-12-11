@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ContentRedirectError } from '@b10cks/client'
+
 const route = useRoute()
 const slug = Array.isArray(route.params.slug)
   ? route.params.slug.join('/')
@@ -7,17 +9,20 @@ const slug = Array.isArray(route.params.slug)
 const version = useB10cksVersion()
 
 const { useContent } = useB10cksApi()
-const { data: content, error } = await useContent(slug, { vid: version.value })
+// `forRoute` answers what the CMS says about this slug before we see it: a
+// redirect navigates to its target, and a missing entry on a client-side
+// navigation loads the path from the server, which knows the other redirects.
+const { data: content, error } = await useContent(slug, { vid: version.value }, { forRoute: true })
 
 /**
  * Every error thrown from here is `fatal` in the browser: on a client-side
  * navigation a non-fatal one is swallowed and the visitor is left with a blank
  * page under the new URL.
  *
- * A 404 on a client-side navigation is loaded from the server instead, because
- * only the server knows the CMS redirects (server/middleware/redirects.ts): the
- * visitor gets the redirect if there is one, else the error page with a real
- * 404 status.
+ * A 404 on a client-side navigation (a folder, an empty entry) is loaded from
+ * the server instead, because only the server knows the CMS redirects
+ * (server/middleware/redirects.ts): the visitor gets the redirect if there is
+ * one, else the error page with a real 404 status.
  *
  * On the server `fatal` changes nothing about the response, it only makes
  * nitro log the error with its stack trace. A 4xx is an expected answer
@@ -33,6 +38,11 @@ async function fail(error: { statusCode: number; statusMessage: string }): Promi
 }
 
 if (error.value) {
+  // In the browser the redirect has already navigated away: hold this page.
+  // On the server the response is the redirect whatever renders after it.
+  if (import.meta.client && error.value.cause instanceof ContentRedirectError) {
+    await new Promise(() => {})
+  }
   const status = isNuxtError(error.value) ? error.value.statusCode : undefined
   if (status === 404) {
     await fail({ statusCode: 404, statusMessage: 'Not Found' })

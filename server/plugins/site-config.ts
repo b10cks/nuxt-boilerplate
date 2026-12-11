@@ -1,5 +1,5 @@
 /**
- * Resolves nuxt-site-config's `url` per request from `resolveSiteUrl`, the
+ * Resolves nuxt-site-config's `url` per request like `resolveSiteUrl`, the
  * same origin robots.txt and the sitemap use. Every schema.org `@id` and `url`
  * follows it.
  *
@@ -15,7 +15,7 @@ export default defineNitroPlugin((nitroApp) => {
       // Above `runtime` (0), so it outranks the request origin on the server
       // and survives client rehydration, which maps 0 to -1.
       _priority: 1,
-      url: resolveSiteUrl(event),
+      url: configuredSiteUrl() ?? getNitroOrigin(event),
     })
   })
 })

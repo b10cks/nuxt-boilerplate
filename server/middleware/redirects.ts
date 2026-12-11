@@ -1,64 +1,40 @@
-import type { RedirectMap } from '@b10cks/client'
+import { withRequestQuery } from '@b10cks/client'
 import type { H3Event } from 'h3'
 
 /**
  * CMS redirects, applied on the server so the first hit gets a real, cacheable
  * 301 instead of a client-side navigation after the page has already rendered.
  *
- * This is the only place that knows the list. The app must not fetch it:
- * `useRedirects` in a route middleware or component puts every redirect of the
- * space into each page's payload. An in-app navigation to a redirected path
- * ends in a 404, which `app/pages/[...slug].vue` reloads from here.
+ * The list comes from `resolveB10cksRedirect`, which keeps it per server
+ * instance for `b10cks.redirects.maxAge` and never puts it into a page payload.
+ * The module's own middleware answers the same list without locales; this one
+ * runs first and adds what it lacks: sources stored without a locale, targets
+ * in the request's locale, and one hop through a chain.
+ *
+ * The app must not fetch the list: `useRedirects` in a route middleware or
+ * component puts every redirect of the space into each page's payload.
  * `app/middleware/redirects.global.ts` holds the static redirect map.
  */
-const CACHE_TTL_MS = 5 * 60 * 1000
-const RETRY_AFTER_FAILURE_MS = 30 * 1000
-const LOOKUP_TIMEOUT_MS = 10 * 1000
-
-let cache: { map: RedirectMap; expiresAt: number } | undefined
-let lookup: Promise<RedirectMap> | undefined
-
-async function fetchRedirects(event: H3Event): Promise<RedirectMap> {
-  const api = await createServerB10cksApi(event)
-  return collapseRedirects(await api.getRedirects({}, { allPages: true }))
-}
-
-/** Every request waits on the shared lookup, so one that hangs must not wait forever. */
-function withTimeout<T>(work: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Redirect lookup timed out')), LOOKUP_TIMEOUT_MS)
-  })
-
-  return Promise.race([work, timeout]).finally(() => clearTimeout(timer))
-}
 
 /**
- * Keeps the last good map through an outage and asks again after a short
- * pause, so requests do not queue up behind a CMS that is down. Never rejects.
+ * Follows a redirect to the end of its chain, so a visitor takes one hop
+ * (`a → b → c` becomes `a → c`). A chain that runs into a cycle is no redirect.
  */
-async function refreshRedirects(event: H3Event): Promise<RedirectMap> {
-  try {
-    const map = await withTimeout(fetchRedirects(event))
-    cache = { map, expiresAt: Date.now() + CACHE_TTL_MS }
-  } catch {
-    cache = { map: cache?.map ?? {}, expiresAt: Date.now() + RETRY_AFTER_FAILURE_MS }
+async function resolveChain(path: string, event: H3Event) {
+  const redirect = await resolveB10cksRedirect(path, event)
+  if (!redirect) return
+
+  const seen = new Set([path])
+  let target = redirect.target
+  let next = await resolveB10cksRedirect(target, event)
+  while (next) {
+    if (seen.has(target)) return
+    seen.add(target)
+    target = next.target
+    next = await resolveB10cksRedirect(target, event)
   }
 
-  return cache.map
-}
-
-/** A burst on a cold or expired cache shares one lookup. */
-function loadRedirects(event: H3Event): RedirectMap | Promise<RedirectMap> {
-  if (cache && Date.now() < cache.expiresAt) {
-    return cache.map
-  }
-
-  lookup ??= refreshRedirects(event).finally(() => {
-    lookup = undefined
-  })
-
-  return lookup
+  return { ...redirect, target }
 }
 
 export default defineEventHandler(async (event) => {
@@ -83,12 +59,13 @@ export default defineEventHandler(async (event) => {
   }
 
   const settings = localeSettings(useRuntimeConfig(event).public)
-  const redirect = findRedirect(await loadRedirects(event), path, settings)
+  const redirect = await findRedirect((source) => resolveChain(source, event), path, settings)
   if (redirect) {
     // The query string travels along (campaign parameters, `?drawer=`).
-    const query = url.search.slice(1)
-    const separator = redirect.target.includes('?') ? '&' : '?'
-    const target = query ? `${redirect.target}${separator}${query}` : redirect.target
-    return sendRedirect(event, target, redirect.status_code || 301)
+    return sendRedirect(
+      event,
+      withRequestQuery(redirect.target, url.search),
+      redirect.status_code || 301
+    )
   }
 })

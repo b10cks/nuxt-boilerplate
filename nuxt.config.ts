@@ -56,6 +56,11 @@ export default defineNuxtConfig({
     // A slow CMS must not hold a render open indefinitely.
     timeoutMs: 5000,
     retries: 2,
+    // Redirects are answered on the server from a list kept for five minutes.
+    // server/middleware/redirects.ts adds locales on top of the module's own
+    // middleware. Keep this on: it also lets `forRoute` reload a missing page
+    // from the server during client-side navigation.
+    redirects: { maxAge: 300 },
   },
 
   runtimeConfig: {
