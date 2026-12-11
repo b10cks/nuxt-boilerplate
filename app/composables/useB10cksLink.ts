@@ -5,6 +5,7 @@ const PREVIEW_PARAMS = ['b10cks_rv', 'b10cks_vid']
 
 export default function useB10cksLink() {
   const route = useRoute()
+  const error = useError()
   const localize = useLocalizeHref()
 
   // The server renders no visitor's query into a link: the HTML is shared at the
@@ -52,25 +53,34 @@ export default function useB10cksLink() {
     // Drawer links never navigate: they only set `?drawer=<slug>` on the current
     // location. The existing query is spread so preview params (b10cks_vid,
     // b10cks_rv) survive; `drawer` is overwritten, so a drawer-to-drawer link
-    // swaps instead of stacking.
+    // swaps instead of stacking. A drawer link may carry parameters of its own
+    // for the drawer's content, `/_drawers/contact?type=b2b` or the link's
+    // params.
+    const linkParams = params ?? ('params' in link ? link.params : undefined)
     const drawerPattern = '_drawers/'
     if (url.includes(drawerPattern)) {
-      return {
-        to: {
-          path: route.path,
-          query: {
-            ...pageQuery(),
-            drawer: url.split(drawerPattern).pop(),
-          },
-        },
+      const [drawer, drawerSearch] = (url.split(drawerPattern).pop() ?? '')
+        .replace(/#.*/, '')
+        .split('?')
+      const drawerQuery = {
+        ...Object.fromEntries(new URLSearchParams(drawerSearch)),
+        ...Object.fromEntries(new URLSearchParams(linkParams)),
+        drawer,
       }
+      // The error page has no route of its own: a query change clears the error
+      // and loads the failed page again, so its drawers open on the home page.
+      if (error.value) {
+        return { to: { path: localize('/'), query: drawerQuery } }
+      }
+
+      return { to: { path: route.path, query: { ...pageQuery(), ...drawerQuery } } }
     }
 
     const [, path = '', search = '', hash = ''] =
       localize(url).match(/^([^?#]*)(?:\?([^#]*))?(#.*)?$/) ?? []
     const fragment = anchor || hash
     const ownParams = new URLSearchParams(search)
-    const searchParams = new URLSearchParams(params ?? ('params' in link ? link.params : undefined))
+    const searchParams = new URLSearchParams(linkParams)
 
     // Every link carries the preview params, so the editor keeps showing the
     // previewed revision and version instead of falling back to published. A jump

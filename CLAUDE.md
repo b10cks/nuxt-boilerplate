@@ -108,8 +108,10 @@ Content slugs starting with an underscore are machinery, not pages:
 - `_llms` — plain-text site summary, served by `server/routes/llms.txt.ts`.
 - `_drawers/<slug>` — overlay content opened via `?drawer=<slug>` instead of a route change.
   `useB10cksLink` produces those links and `DrawerHost.vue` renders them in the browser only. Each
-  space needs a `drawer` block with a `header` text field and a `body` block list. The close,
-  loading and error text in `DrawerHost.vue` is English while i18n is off.
+  space needs a `drawer` block with a `header` text field and a `body` block list. A drawer link
+  carries its own params for the drawer's content (`/_drawers/contact?type=b2b`), and on the error
+  page it opens on the home page. An unknown drawer slug closes quietly. The close, loading and
+  error text in `DrawerHost.vue` is English while i18n is off.
 
 ## Two traps with globally registered blocks
 

@@ -7,6 +7,7 @@
  * HTML document and the param stays out of the CDN cache key.
  */
 import type { IBContent } from '@b10cks/client'
+import { ApiError } from '@b10cks/client'
 import {
   DialogClose,
   DialogContent,
@@ -58,9 +59,10 @@ function onLinkClick(event: MouseEvent) {
   }
 }
 
+// Replaces the history entry, so going back does not open the drawer again.
 function close() {
   const { drawer: _drawer, ...query } = route.query
-  return navigateTo({ path: route.path, query, hash: route.hash })
+  return navigateTo({ path: route.path, query, hash: route.hash }, { replace: true })
 }
 
 const isOpen = computed({
@@ -92,8 +94,14 @@ watch(
       if (isStale) return
       entry.value = result
       status.value = 'ready'
-    } catch {
-      if (!isStale) status.value = 'error'
+    } catch (error) {
+      if (isStale) return
+      // A drawer that does not exist, say from an outdated link, closes quietly.
+      if (error instanceof ApiError && error.status === 404) {
+        await close()
+        return
+      }
+      status.value = 'error'
     }
   },
   { immediate: true }
